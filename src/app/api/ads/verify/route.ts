@@ -11,9 +11,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Missing userId' }, { status: 400 });
     }
 
-    const reward = 15.0; // Adsgram Reward Points
+    const reward = 10.0; // Adsgram Reward Points
 
-    // টেলিগ্রাম আইডি দিয়ে ইউজার এবং তার ওয়ালেট খুঁজে বের করা
+    // টেলিগ্রাম আইডি দিয়ে ইউজার এবং তার ওয়ালেট খুঁজে বের করা
     const user = await prisma.user.findFirst({
       where: {
         OR: [
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const { userId, network } = await req.json();
-    const AD_RATES: Record<string, number> = { ADSGRAM: 15.0, MONETAG: 10.0, TELEADS: 12.0 };
+    const AD_RATES: Record<string, number> = { ADSGRAM: 10.0, MONETAG: 10.0, TELEADS: 10.0 };
     const reward = AD_RATES[network] || 10.0;
 
     // Cooldown check (15 seconds)

@@ -124,7 +124,7 @@ model WithdrawalRequest {
   userId          String
   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount          Decimal          @db.Decimal(18, 4)
-  method          String           // "TON", "USDT_TRC20", "BKASH", "NAGAD"
+  method          String           // "BKASH", "ROCLET"
   accountDetails  String
   status          WithdrawalStatus @default(PENDING)
   rejectionReason String?
