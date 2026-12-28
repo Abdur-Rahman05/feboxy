@@ -1,18 +1,60 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
-const AD_RATES: Record<string, number> = {
-  ADSGRAM: 15.0,
-  MONETAG: 10.0,
-  TELEADS: 12.0,
-};
+// ১. Adsgram Server-to-Server (GET Request) হ্যান্ডলার
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const tgUserId = searchParams.get('userId') || searchParams.get('userid');
 
+    if (!tgUserId) {
+      return NextResponse.json({ error: 'Missing userId' }, { status: 400 });
+    }
+
+    const reward = 15.0; // Adsgram Reward Points
+
+    // টেলিগ্রাম আইডি দিয়ে ইউজার এবং তার ওয়ালেট খুঁজে বের করা
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: tgUserId },
+          { telegramId: !isNaN(Number(tgUserId)) ? BigInt(tgUserId) : undefined }
+        ]
+      },
+      include: { wallet: true }
+    });
+
+    if (user && user.wallet) {
+      await prisma.$transaction(async (tx) => {
+        await tx.wallet.update({
+          where: { id: user.wallet!.id },
+          data: { balance: { increment: reward } },
+        });
+
+        await tx.rewardTransaction.create({
+          data: {
+            walletId: user.wallet!.id,
+            type: 'AD_REWARD_ADSGRAM',
+            amount: reward,
+            description: 'Adsgram Rewarded Video (Verified)',
+          },
+        });
+      });
+    }
+
+    return NextResponse.json({ ok: true, reward });
+  } catch (err) {
+    console.error('Adsgram Webhook error:', err);
+    return NextResponse.json({ error: 'Server error' }, { status: 500 });
+  }
+}
+
+// ২. অ্যাপের ভেতর থেকে আসা ক্লায়েন্ট-সাইড (POST Request) হ্যান্ডলার
 export async function POST(req: NextRequest) {
   try {
     const { userId, network } = await req.json();
-    if (!userId || !AD_RATES[network]) {
-      return NextResponse.json({ error: 'Invalid parameters' }, { status: 400 });
-    }
+    const AD_RATES: Record<string, number> = { ADSGRAM: 15.0, MONETAG: 10.0, TELEADS: 12.0 };
+    const reward = AD_RATES[network] || 10.0;
 
     // Cooldown check (15 seconds)
     const fifteenSecsAgo = new Date(Date.now() - 15 * 1000);
@@ -21,10 +63,8 @@ export async function POST(req: NextRequest) {
     });
 
     if (recentView) {
-      return NextResponse.json({ error: 'Please wait 15s before watching another ad.' }, { status: 429 });
+      return NextResponse.json({ error: 'Cooldown active. Wait 15s.' }, { status: 429 });
     }
-
-    const reward = AD_RATES[network];
 
     await prisma.$transaction(async (tx) => {
       await tx.adView.create({
@@ -46,14 +86,13 @@ export async function POST(req: NextRequest) {
           walletId: wallet.id,
           type: `AD_REWARD_${network}` as any,
           amount: reward,
-          description: `Watched ${network} rewarded advertisement`,
+          description: `Watched ${network} rewarded ad`,
         },
       });
     });
 
     return NextResponse.json({ success: true, reward });
-  } catch (err) {
-    console.error('Ad verify error:', err);
-    return NextResponse.json({ error: 'Reward verification failed' }, { status: 500 });
+  } catch (e) {
+    return NextResponse.json({ error: 'Failed to credit' }, { status: 500 });
   }
 }
