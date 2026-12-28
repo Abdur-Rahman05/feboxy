@@ -1,0 +1,152 @@
+
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+  MODERATOR
+}
+
+enum TransactionType {
+  DAILY_BONUS
+  TASK_COMPLETION
+  AD_REWARD_ADSGRAM
+  AD_REWARD_MONETAG
+  AD_REWARD_TELEADS
+  REFERRAL_BONUS
+  WITHDRAWAL_LOCK
+  WITHDRAWAL_REFUND
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+model User {
+  id               String              @id @default(uuid())
+  telegramId       BigInt?             @unique
+  username         String?
+  firstName        String?
+  lastName         String?
+  email            String?             @unique
+  passwordHash     String?             // স্ট্যান্ডার্ড ওয়েব লগইনের জন্য (ঐচ্ছিক)
+  role             Role                @default(USER)
+  isBanned         Boolean             @default(false)
+  referralCode     String              @unique
+  referredById     String?
+  referredBy       User?               @relation("Referrals", fields: [referredById], references: [id])
+  referrals        User[]              @relation("Referrals")
+  wallet           Wallet?
+  taskCompletions  TaskCompletion[]
+  adViews          AdView[]
+  withdrawals      WithdrawalRequest[]
+  lastCheckIn      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([telegramId])
+  @@index([referralCode])
+}
+
+model Wallet {
+  id               String              @id @default(uuid())
+  userId           String              @unique
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance          Decimal             @default(0.0000) @db.Decimal(18, 4)
+  pendingBalance   Decimal             @default(0.0000) @db.Decimal(18, 4)
+  withdrawnTotal   Decimal             @default(0.0000) @db.Decimal(18, 4)
+  transactions     RewardTransaction[]
+  updatedAt        DateTime            @updatedAt
+}
+
+model RewardTransaction {
+  id          String          @id @default(uuid())
+  walletId    String
+  wallet      Wallet          @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  type        TransactionType
+  amount      Decimal         @db.Decimal(18, 4)
+  referenceId String?         // Ad view ID, Task ID বা Withdrawal ID
+  description String
+  createdAt   DateTime        @default(now())
+
+  @@index([walletId])
+}
+
+model Task {
+  id          String           @id @default(uuid())
+  title       String
+  description String
+  reward      Decimal          @db.Decimal(18, 4)
+  actionUrl   String?
+  category    String           @default("SOCIAL") // SOCIAL, PARTNER, VIDEO
+  isActive    Boolean          @default(true)
+  completions TaskCompletion[]
+  createdAt   DateTime         @default(now())
+}
+
+model TaskCompletion {
+  id        String   @id @default(uuid())
+  userId    String
+  taskId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  status    String   @default("COMPLETED")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, taskId])
+}
+
+model AdView {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network     String   // "ADSGRAM" | "MONETAG" | "TELEADS"
+  rewardEarned Decimal @db.Decimal(18, 4)
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, network])
+}
+
+model WithdrawalRequest {
+  id              String           @id @default(uuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount          Decimal          @db.Decimal(18, 4)
+  method          String           // "TON", "USDT_TRC20", "BKASH", "NAGAD"
+  accountDetails  String
+  status          WithdrawalStatus @default(PENDING)
+  rejectionReason String?
+  txHash          String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([userId, status])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(uuid())
+  adminId    String
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+}
+
+
+
+
+
+
