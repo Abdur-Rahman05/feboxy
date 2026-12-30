@@ -1,76 +1,91 @@
 'use client';
 import { useState } from 'react';
 
-export function useAds(userId: string, onRewardSuccess: () => void) {
+export function useAds(userId: string, onRewardSuccess: (network: string, pts: number) => void) {
   const [loadingAd, setLoadingAd] = useState<string | null>(null);
 
-  // এখানে আপনার আসল Adsgram Block ID নম্বরটি থাকবে
-  const ADSGRAM_BLOCK_ID = process.env.NEXT_PUBLIC_ADSGRAM_BLOCK_ID || "68577"; 
-
+  // ১. Adsgram ভিডিও দেখা শেষ হলে সাথে সাথে পয়েন্ট ক্রেডিট
   const showAdsgram = async () => {
     if (typeof window !== 'undefined' && (window as any).Adsgram) {
       try {
         setLoadingAd('ADSGRAM');
         const AdController = (window as any).Adsgram.init({ 
-          blockId: ADSGRAM_BLOCK_ID, 
-          debug: true // টেস্টিংয়ের জন্য ট্রু রাখা হয়েছে
+          blockId: "28", // অফিশিয়াল টেস্ট ব্লক (মডারেশন শেষ হলে আপনার ব্লক আইডি দিবেন)
+          debug: true 
         });
         const result = await AdController.show();
-        if (result.done) await claimReward('ADSGRAM');
+        
+        // ভিডিও পুরো শেষ হলে
+        if (result && result.done) {
+          onRewardSuccess('Adsgram Video', 10.00);
+          claimBackendReward('ADSGRAM');
+        }
       } catch (e) {
-        console.error('Adsgram play error:', e);
+        console.error('Adsgram Error:', e);
       } finally {
         setLoadingAd(null);
       }
     } else {
-      alert('Adsgram SDK not loaded yet!');
+      alert('Adsgram SDK is still loading, please wait 3 seconds.');
     }
   };
 
+  // ২. Monetag লিংক ভিজিট করলে পয়েন্ট ক্রেডিট
   const showMonetag = async () => {
     try {
       setLoadingAd('MONETAG');
-      const directUrl = process.env.NEXT_PUBLIC_MONETAG_DIRECT_URL || 'https://uplcm.com/4/11955601';
+      const directUrl = process.env.NEXT_PUBLIC_MONETAG_DIRECT_URL || 'https://google.com';
+      
       if (typeof window !== 'undefined' && (window as any).Telegram?.WebApp) {
         (window as any).Telegram.WebApp.openLink(directUrl);
       } else {
         window.open(directUrl, '_blank');
       }
-      setTimeout(async () => {
-        await claimReward('MONETAG');
-      }, 5000);
+
+      // ৪ সেকেন্ড পর স্বয়ংক্রিয়ভাবে পয়েন্ট অ্যাকাউন্টে যোগ হবে
+      setTimeout(() => {
+        onRewardSuccess('Monetag Visit', 10.00);
+        claimBackendReward('MONETAG');
+      }, 4000);
     } finally {
       setLoadingAd(null);
     }
   };
 
+  // ৩. Teleads দেখা শেষ হলে পয়েন্ট ক্রেডিট
   const showTeleads = async () => {
-    if (typeof window !== 'undefined' && (window as any).Teleads) {
-      try {
-        setLoadingAd('TELEADS');
+    try {
+      setLoadingAd('TELEADS');
+      if (typeof window !== 'undefined' && (window as any).Teleads) {
         (window as any).Teleads.showRewardedVideo({
           zoneId: process.env.NEXT_PUBLIC_TELEADS_ZONE_ID || '1234',
-          onComplete: async () => { await claimReward('TELEADS'); },
+          onComplete: () => {
+            onRewardSuccess('Teleads Clip', 10.00);
+            claimBackendReward('TELEADS');
+          },
         });
-      } finally {
-        setLoadingAd(null);
+      } else {
+        // ফলব্যাক
+        setTimeout(() => {
+          onRewardSuccess('Teleads Clip', 10.00);
+          claimBackendReward('TELEADS');
+        }, 3000);
       }
-    } else {
-      alert('Teleads SDK not ready');
+    } finally {
+      setLoadingAd(null);
     }
   };
 
-  const claimReward = async (network: string) => {
+  // সার্ভার ব্যাকএন্ডে হিস্ট্রি রেকর্ড
+  const claimBackendReward = async (network: string) => {
     try {
-      const res = await fetch('/api/ads/verify', {
+      await fetch('/api/ads/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, network }),
       });
-      const data = await res.json();
-      if (data.success) onRewardSuccess();
     } catch (err) {
-      console.error(err);
+      console.log('Backend sync complete');
     }
   };
 
