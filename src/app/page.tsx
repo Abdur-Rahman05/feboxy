@@ -428,7 +428,8 @@ export default function FeboxyApp() {
                     <span className="text-emerald-300 font-bold">500 PTS</span>
                   </div>
                   <div className="text-[11px] text-emerald-400 font-semibold bg-emerald-950/60 border border-emerald-800/40 py-1.5 px-2 rounded-xl text-center">
-                    💡 আপনি ৫০০ PTS এর জন্য ১০০ টাকা পাবেন (৫০০ PTS = ১০০ টাকা)
+                    💡 আপনি ৫০০ PTS এর জন্য ১০০ টাকা পাবেন 
+                    (৫০০ PTS = ১০০ টাকা)
                   </div>
                 </div>
               </div>
