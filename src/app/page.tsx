@@ -15,7 +15,8 @@ import {
   PlayCircle, 
   Tv, 
   ArrowUpRight,
-  Inbox
+  Inbox,
+  Clock
 } from 'lucide-react';
 import { useAds } from '@/hooks/useAds';
 
@@ -26,10 +27,20 @@ interface Transaction {
   amount: number;
 }
 
+interface PayoutRequest {
+  id: string;
+  method: string;
+  account: string;
+  amount: number;
+  status: string;
+  date: string;
+}
+
 export default function FeboxyApp() {
+  // অ্যাপ খুললেই Home ট্যাবে থাকবে
   const [activeTab, setActiveTab] = useState<'home' | 'earn' | 'wallet' | 'refer' | 'settings'>('home');
   
-  // সব ব্যালেন্স ও ডেটা একদম ০ দিয়ে শুরু
+  // ব্যালেন্স ও স্টেট (নতুন ইউজারের জন্য ০)
   const [balance, setBalance] = useState<number>(0.00);
   const [referralsCount, setReferralsCount] = useState<number>(0);
   const [dailyClaimed, setDailyClaimed] = useState<boolean>(false);
@@ -37,7 +48,13 @@ export default function FeboxyApp() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
-  // বটের নাম
+  // শুধুমাত্র bKash এবং Rocket উইথড্রল স্টেট
+  const [withdrawMethod, setWithdrawMethod] = useState<'BKASH' | 'ROCKET'>('BKASH');
+  const [withdrawAmount, setWithdrawAmount] = useState<string>('');
+  const [accountNumber, setAccountNumber] = useState<string>('');
+  const [withdrawals, setWithdrawals] = useState<PayoutRequest[]>([]);
+
+  // আপনার বটের আসল ইউজারনেম
   const BOT_USERNAME = "FeboxyBot"; 
 
   // ইউজার প্রোফাইল
@@ -46,7 +63,7 @@ export default function FeboxyApp() {
     name: 'Feboxy User' 
   });
 
-  // পেজ লোড হলে টেলিগ্রাম ইউজার ডিটেকশন ও ব্যালেন্স আনা
+  // পেজ লোড হলে লোকাল স্টোরেজ থেকে সেভ করা ডেটা আনা
   useEffect(() => {
     let currentId = 'USR-DEFAULT';
 
@@ -64,7 +81,7 @@ export default function FeboxyApp() {
       }
     }
 
-    // লোকাল স্টোরেজ থেকে ইউজারের নিজস্ব ব্যালেন্স আনা (নতুন ইউজারের জন্য ০)
+    // ব্যালেন্স লোড (নতুন ইউজারের জন্য ০)
     const savedBal = localStorage.getItem(`feboxy_bal_${currentId}`);
     if (savedBal !== null) {
       setBalance(parseFloat(savedBal));
@@ -73,28 +90,25 @@ export default function FeboxyApp() {
       setBalance(0.00);
     }
 
-    // ট্রানজ্যাকশন হিস্ট্রি আনা
+    // ট্রানজ্যাকশন হিস্ট্রি লোড
     const savedTx = localStorage.getItem(`feboxy_tx_${currentId}`);
     if (savedTx) {
-      try {
-        setTransactions(JSON.parse(savedTx));
-      } catch (e) {
-        setTransactions([]);
-      }
+      try { setTransactions(JSON.parse(savedTx)); } catch (e) { setTransactions([]); }
     }
 
-    // রেফারেল কাউন্ট আনা
+    // উইথড্রল হিস্ট্রি লোড
+    const savedW = localStorage.getItem(`feboxy_payouts_${currentId}`);
+    if (savedW) {
+      try { setWithdrawals(JSON.parse(savedW)); } catch (e) { setWithdrawals([]); }
+    }
+
+    // রেফারেল সংখ্যা লোড
     const savedRefs = localStorage.getItem(`feboxy_refs_${currentId}`);
-    if (savedRefs) {
-      setReferralsCount(parseInt(savedRefs, 10));
-    }
+    if (savedRefs) setReferralsCount(parseInt(savedRefs, 10));
 
-    // ডেইলি বোনাস স্ট্যাটাস চেক
+    // ডেইলি বোনাস আজ নেওয়া হয়েছে কি না চেক
     const lastDaily = localStorage.getItem(`feboxy_daily_${currentId}`);
-    const today = new Date().toDateString();
-    if (lastDaily === today) {
-      setDailyClaimed(true);
-    }
+    if (lastDaily === new Date().toDateString()) setDailyClaimed(true);
   }, []);
 
   // নোটিফিকেশন টোস্ট
@@ -106,7 +120,7 @@ export default function FeboxyApp() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // পয়েন্ট যুক্ত করা এবং স্থায়ীভাবে হিস্ট্রিসহ সেভ করা
+  // পয়েন্ট যোগ করা এবং স্থায়ীভাবে সেভ করা
   const addPointsPermanently = (points: number, reason: string) => {
     setBalance(prev => {
       const newTotal = parseFloat((prev + points).toFixed(2));
@@ -114,7 +128,6 @@ export default function FeboxyApp() {
       return newTotal;
     });
 
-    // নতুন ট্রানজ্যাকশন রেকর্ড তৈরি
     const newTxItem: Transaction = {
       id: Date.now().toString(),
       title: reason,
@@ -131,7 +144,7 @@ export default function FeboxyApp() {
     showToast(`🎉 +${points.toFixed(2)} PTS Added! (${reason})`);
   };
 
-  // অ্যাডস হ্যান্ডলার
+  // অ্যাডস হ্যান্ডলার (Adsgram, Monetag, Teleads)
   const { showAdsgram, showMonetag, showTeleads, loadingAd } = useAds(
     tgUser.id, 
     (network, pts) => {
@@ -139,13 +152,12 @@ export default function FeboxyApp() {
     }
   );
 
-  // ডেইলি বোনাস ক্লেইম
+  // ডেইলি বোনাস (+20 PTS)
   const handleDailyClaim = () => {
-    const today = new Date().toDateString();
     if (!dailyClaimed) {
       addPointsPermanently(20.00, 'Daily Bonus');
       setDailyClaimed(true);
-      localStorage.setItem(`feboxy_daily_${tgUser.id}`, today);
+      localStorage.setItem(`feboxy_daily_${tgUser.id}`, new Date().toDateString());
     }
   };
 
@@ -154,8 +166,46 @@ export default function FeboxyApp() {
     const inviteLink = `https://t.me/${BOT_USERNAME}?start=${tgUser.id}`;
     navigator.clipboard.writeText(inviteLink);
     setCopiedRef(true);
-    showToast('📋 Invite link copied to clipboard!');
+    showToast('📋 Invite link copied!');
     setTimeout(() => setCopiedRef(false), 2000);
+  };
+
+  // উইথড্রল রিকোয়েস্ট সাবমিট
+  const handleWithdrawSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(withdrawAmount);
+    
+    if (!amt || amt < 500) {
+      alert('⚠️ Minimum withdrawal amount is 500 PTS');
+      return;
+    }
+    if (amt > balance) {
+      alert('⚠️ Insufficient points in your balance!');
+      return;
+    }
+
+    // ব্যালেন্স মাইনাস করা
+    const newBal = parseFloat((balance - amt).toFixed(2));
+    setBalance(newBal);
+    localStorage.setItem(`feboxy_bal_${tgUser.id}`, newBal.toString());
+
+    // নতুন পেন্ডিং রিকোয়েস্ট তৈরি
+    const newPayout: PayoutRequest = {
+      id: 'REQ-' + Math.floor(1000 + Math.random() * 9000),
+      method: withdrawMethod,
+      account: accountNumber,
+      amount: amt,
+      status: 'PENDING',
+      date: 'Just now'
+    };
+
+    const updatedPayouts = [newPayout, ...withdrawals];
+    setWithdrawals(updatedPayouts);
+    localStorage.setItem(`feboxy_payouts_${tgUser.id}`, JSON.stringify(updatedPayouts));
+
+    setWithdrawAmount('');
+    setAccountNumber('');
+    showToast(`✅ Payout request of ${amt} PTS submitted!`);
   };
 
   return (
@@ -188,13 +238,12 @@ export default function FeboxyApp() {
           </div>
         </header>
 
-        {/* মেইন কনটেন্ট */}
+        {/* মূল কনটেন্ট */}
         <main className="flex-1 px-5 pt-4 overflow-y-auto">
 
-          {/* ------------- 1. HOME TAB ------------- */}
+          {/* ------------- HOME TAB ------------- */}
           {activeTab === 'home' && (
             <div className="space-y-4">
-              {/* ব্যালেন্স কার্ড (নতুন ইউজারের জন্য ০.০০ PTS) */}
               <div className="p-6 rounded-3xl bg-gradient-to-b from-[#18152E] to-[#121124] border border-purple-900/40 shadow-2xl relative">
                 <span className="text-[11px] uppercase tracking-widest text-gray-400 font-semibold">Total Points Balance</span>
                 <div className="flex items-baseline gap-2 mt-2">
@@ -206,7 +255,9 @@ export default function FeboxyApp() {
                 <div className="grid grid-cols-2 gap-3 mt-6 pt-5 border-t border-gray-800/60">
                   <div>
                     <span className="text-[10px] text-gray-400 uppercase font-medium">Pending Payout</span>
-                    <p className="text-sm font-semibold text-gray-200 mt-0.5">0.00 PTS</p>
+                    <p className="text-sm font-semibold text-gray-200 mt-0.5">
+                      {withdrawals.filter(w => w.status === 'PENDING').reduce((acc, curr) => acc + curr.amount, 0).toFixed(2)} PTS
+                    </p>
                   </div>
                   <div>
                     <span className="text-[10px] text-gray-400 uppercase font-medium">Total Friends</span>
@@ -239,7 +290,6 @@ export default function FeboxyApp() {
                 </button>
               </div>
 
-              {/* কুইক নেভিগেশন */}
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div 
                   onClick={() => setActiveTab('earn')}
@@ -256,11 +306,11 @@ export default function FeboxyApp() {
                 >
                   <WalletIcon className="w-5 h-5 text-emerald-400 mb-2" />
                   <span className="font-bold text-sm text-gray-100">Withdraw</span>
-                  <span className="text-[11px] text-gray-400 mt-0.5">BKASH, ROCKET</span>
+                  <span className="text-[11px] text-gray-400 mt-0.5">bKash, Rocket</span>
                 </div>
               </div>
 
-              {/* ট্রানজ্যাকশন হিস্ট্রি (কাজ করলে তৈরি হবে, নয়তো ফাঁকা থাকবে) */}
+              {/* অ্যাক্টিভিটি হিস্ট্রি */}
               <div className="mt-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-gray-400 block mb-2">Recent Activity</span>
                 {transactions.length > 0 ? (
@@ -291,7 +341,7 @@ export default function FeboxyApp() {
             </div>
           )}
 
-          {/* ------------- 2. EARN TAB ------------- */}
+          {/* ------------- EARN TAB ------------- */}
           {activeTab === 'earn' && (
             <div className="space-y-4">
               <div>
@@ -360,10 +410,11 @@ export default function FeboxyApp() {
             </div>
           )}
 
-          {/* ------------- 3. WALLET TAB ------------- */}
+          {/* ------------- WALLET TAB (ONLY BKASH & ROCKET) ------------- */}
           {activeTab === 'wallet' && (
             <div className="space-y-4">
-              <div className="p-5 rounded-3xl bg-gradient-to-b from-[#102018] to-[#0D1612] border border-emerald-900/40">
+              {/* ব্যালেন্স কার্ড */}
+              <div className="p-5 rounded-3xl bg-gradient-to-b from-[#102018] to-[#0D1612] border border-emerald-900/40 shadow-xl">
                 <span className="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Available Balance</span>
                 <div className="flex items-baseline gap-2 mt-1">
                   <h2 className="text-3xl font-extrabold text-white">
@@ -376,10 +427,95 @@ export default function FeboxyApp() {
                   <span className="text-emerald-300 font-bold">500 PTS</span>
                 </div>
               </div>
+
+              {/* উইথড্রল রিকোয়েস্ট ফর্ম */}
+              <form onSubmit={handleWithdrawSubmit} className="p-5 rounded-2xl bg-[#141624] border border-gray-800 space-y-4">
+                <h3 className="text-sm font-bold text-gray-200">Request Payout</h3>
+
+                {/* শুধুমাত্র bKash এবং Rocket মেথড বাটন */}
+                <div>
+                  <label className="text-xs text-gray-400 block mb-1.5 font-medium">Select Payment Method</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {(['BKASH', 'ROCKET'] as const).map(m => (
+                      <button
+                        type="button"
+                        key={m}
+                        onClick={() => setWithdrawMethod(m)}
+                        className={`py-2.5 text-xs font-bold rounded-xl border transition-all ${
+                          withdrawMethod === m 
+                            ? 'bg-purple-600/30 border-purple-500 text-purple-300 shadow-md scale-[1.02]' 
+                            : 'bg-gray-800/40 border-gray-800 text-gray-400 hover:text-gray-200'
+                        }`}
+                      >
+                        {m === 'BKASH' ? 'bKash' : 'Rocket'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* মোবাইল নম্বর */}
+                <div>
+                  <label className="text-xs text-gray-400 block mb-1 font-medium">
+                    {withdrawMethod === 'BKASH' ? 'bKash Personal Number' : 'Rocket Personal Number'}
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={accountNumber}
+                    onChange={e => setAccountNumber(e.target.value)}
+                    placeholder="01XXXXXXXXX"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-sm text-white focus:outline-none focus:border-purple-600"
+                  />
+                </div>
+
+                {/* পয়েন্ট পরিমাণ */}
+                <div>
+                  <label className="text-xs text-gray-400 block mb-1 font-medium">Withdraw Amount (PTS)</label>
+                  <input
+                    type="number"
+                    required
+                    value={withdrawAmount}
+                    onChange={e => setWithdrawAmount(e.target.value)}
+                    placeholder="Min 500 PTS"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-sm text-white focus:outline-none focus:border-purple-600"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold text-xs rounded-xl shadow-lg active:scale-95 transition-all"
+                >
+                  Submit Payout Request
+                </button>
+              </form>
+
+              {/* উইথড্রল হিস্ট্রি */}
+              {withdrawals.length > 0 && (
+                <div className="p-4 rounded-2xl bg-[#141624] border border-gray-800">
+                  <h4 className="text-xs font-bold uppercase text-gray-400 mb-3">Withdrawal Requests</h4>
+                  <div className="space-y-2">
+                    {withdrawals.map(w => (
+                      <div key={w.id} className="p-3 rounded-xl bg-gray-900/70 border border-gray-800 flex justify-between items-center text-xs">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-gray-200">{w.method}</span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {w.status}
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-gray-500 block mt-0.5">{w.account}</span>
+                        </div>
+                        <span className="font-extrabold text-emerald-400">-{w.amount.toFixed(2)} PTS</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* ------------- 4. REFERRAL TAB ------------- */}
+          {/* ------------- REFERRAL TAB ------------- */}
           {activeTab === 'refer' && (
             <div className="space-y-4">
               <div className="text-center py-4">
@@ -411,7 +547,6 @@ export default function FeboxyApp() {
                 </div>
               </div>
 
-              {/* রেফারেল লিস্ট (আগে কোনো রেফারেল না থাকলে খালি থাকবে) */}
               <div className="p-6 rounded-2xl bg-[#141624]/60 border border-gray-800 text-center">
                 <Users className="w-8 h-8 text-gray-600 mx-auto mb-2" />
                 <p className="text-xs text-gray-400 font-medium">No friends joined yet.</p>
@@ -420,7 +555,7 @@ export default function FeboxyApp() {
             </div>
           )}
 
-          {/* ------------- 5. PROFILE TAB ------------- */}
+          {/* ------------- PROFILE TAB ------------- */}
           {activeTab === 'settings' && (
             <div className="space-y-4">
               <div className="p-5 rounded-2xl bg-[#141624] border border-gray-800 flex items-center gap-4">
