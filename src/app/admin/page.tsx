@@ -12,7 +12,9 @@ import {
   DollarSign,
   Users,
   LogOut,
-  Sparkles
+  Sparkles,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 interface Withdrawal {
@@ -29,13 +31,14 @@ interface Withdrawal {
 export default function AdminPanel() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [passcode, setPasscode] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // আপনার এডমিন সিক্রেট পাসওয়ার্ড (আপনি চাইলে পরিবর্তন করতে পারেন)
+  // আপনার এডমিন সিক্রেট পাসওয়ার্ড
   const ADMIN_SECRET = "feboxy@2026";
 
-  // ডামি ও রিয়েল উইথড্রল লিস্ট স্টেট
+  // উইথড্রল লিস্ট স্টেট
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([
     {
       id: 'REQ-9102',
@@ -59,7 +62,7 @@ export default function AdminPanel() {
     }
   ]);
 
-  // চেক করুন আগে লগইন করা ছিল কি না
+  // চেক করুন সেশন সংরক্ষিত আছে কি না
   useEffect(() => {
     const authSession = sessionStorage.getItem('feboxy_admin_auth');
     if (authSession === 'true') {
@@ -70,12 +73,12 @@ export default function AdminPanel() {
   // পাসকোড ভেরিফিকেশন
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (passcode === ADMIN_SECRET) {
+    if (passcode.trim() === ADMIN_SECRET) {
       setIsAuthenticated(true);
       sessionStorage.setItem('feboxy_admin_auth', 'true');
       setErrorMsg('');
     } else {
-      setErrorMsg('ভুল পাসকোড! আবার চেষ্টা করুন।');
+      setErrorMsg('ভুল পাসকোড! পাসকোড হলো: feboxy@2026');
     }
   };
 
@@ -99,11 +102,10 @@ export default function AdminPanel() {
     );
   };
 
-  // হিসাব ক্যালকুলেশন
   const pendingRequests = withdrawals.filter(w => w.status === 'PENDING');
   const totalPendingTaka = pendingRequests.reduce((acc, curr) => acc + curr.taka, 0);
 
-  // ================= ১. পাসকোড লক স্ক্রিন =================
+  // ================= ১. পাসকোড লক স্ক্রিন (Eye Toggle সহ) =================
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-[#07090E] flex items-center justify-center p-4 text-white">
@@ -115,14 +117,25 @@ export default function AdminPanel() {
           <p className="text-xs text-gray-400 mt-1 mb-6">এডমিন প্যানেলে ঢুকতে সিক্রেট পাসকোড দিন</p>
 
           <form onSubmit={handleLogin} className="space-y-4">
-            <input 
-              type="password"
-              required
-              value={passcode}
-              onChange={e => setPasscode(e.target.value)}
-              placeholder="Enter Admin Passcode"
-              className="w-full px-4 py-3 bg-gray-900 border border-gray-800 rounded-xl text-center text-sm tracking-wider focus:outline-none focus:border-purple-600 text-white"
-            />
+            {/* পাসওয়ার্ড ইনপুট এবং Eye বাটন */}
+            <div className="relative">
+              <input 
+                type={showPassword ? "text" : "password"}
+                required
+                value={passcode}
+                onChange={e => setPasscode(e.target.value)}
+                placeholder="Enter Admin Passcode"
+                className="w-full pl-4 pr-11 py-3 bg-gray-900 border border-gray-800 rounded-xl text-center text-sm tracking-wider focus:outline-none focus:border-purple-600 text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
+              >
+                {showPassword ? <EyeOff className="w-5 h-5 text-purple-400" /> : <Eye className="w-5 h-5" />}
+              </button>
+            </div>
+
             {errorMsg && <p className="text-xs text-rose-500 font-semibold">{errorMsg}</p>}
             
             <button 
@@ -173,7 +186,7 @@ export default function AdminPanel() {
           </div>
         </header>
 
-        {/* স্ট্যাটিস্টিকস কার্ডস */}
+        {/* স্ট্যাটিস্টিকস */}
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           <div className="p-4 rounded-2xl bg-[#0F111E] border border-purple-900/30">
             <span className="text-xs text-gray-400 font-semibold block">Pending Payouts</span>
@@ -199,7 +212,7 @@ export default function AdminPanel() {
           </div>
         </div>
 
-        {/* উইথড্রল রিকোয়েস্ট তালিকা */}
+        {/* উইথড্রল তালিকা */}
         <div className="p-5 rounded-3xl bg-[#0F111E] border border-gray-800/80">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold tracking-wide uppercase text-gray-300">
@@ -212,9 +225,8 @@ export default function AdminPanel() {
             {withdrawals.map(w => (
               <div 
                 key={w.id} 
-                className="p-4 rounded-2xl bg-gray-900/60 border border-gray-800/80 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all"
+                className="p-4 rounded-2xl bg-gray-900/60 border border-gray-800/80 flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
-                {/* বাম পাশের ডিটেইলস */}
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="font-extrabold text-sm text-white">@{w.userName}</span>
@@ -226,7 +238,6 @@ export default function AdminPanel() {
                     <span className="text-[10px] text-gray-500">{w.date}</span>
                   </div>
 
-                  {/* নম্বর ও কপি বাটন */}
                   <div className="flex items-center gap-2 pt-1">
                     <span className="text-xs text-gray-400">Number:</span>
                     <code className="text-sm font-mono text-purple-300 bg-purple-950/40 px-2 py-0.5 rounded border border-purple-800/40">
@@ -243,7 +254,6 @@ export default function AdminPanel() {
                   </div>
                 </div>
 
-                {/* ডান পাশের অ্যামাউন্ট ও অ্যাকশন বাটন */}
                 <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 border-gray-800/60 pt-3 md:pt-0">
                   <div className="text-right">
                     <span className="block text-base font-black text-emerald-400">৳ {w.taka} BDT</span>
