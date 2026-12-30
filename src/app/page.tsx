@@ -422,9 +422,14 @@ export default function FeboxyApp() {
                   </h2>
                   <span className="text-emerald-400 font-bold text-sm">PTS</span>
                 </div>
-                <div className="mt-3 flex items-center justify-between text-xs text-gray-400 border-t border-emerald-900/30 pt-3">
-                  <span>Minimum Threshold:</span>
-                  <span className="text-emerald-300 font-bold">500 PTS</span>
+                <div className="mt-3 border-t border-emerald-900/30 pt-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-gray-400">
+                    <span>Minimum Threshold:</span>
+                    <span className="text-emerald-300 font-bold">500 PTS</span>
+                  </div>
+                  <div className="text-[11px] text-emerald-400 font-semibold bg-emerald-950/60 border border-emerald-800/40 py-1.5 px-2 rounded-xl text-center">
+                    💡 আপনি ৫০০ PTS এর জন্য ১০০ টাকা পাবেন (৫০০ PTS = ১০০ টাকা)
+                  </div>
                 </div>
               </div>
 
